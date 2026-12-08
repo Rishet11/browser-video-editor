@@ -4,7 +4,7 @@ A browser-based video editor for timed HTML compositions. It previews text, imag
 and video layers in a responsive 16:9 stage, edits them on a timeline, saves the
 composition to Postgres, and exports a playable HTML file.
 
-- **Live app:** https://rishet-video-editor.vercel.app
+- [Open the live editor](https://rishet-video-editor.vercel.app)
 - **Repository:** https://github.com/Rishet11/browser-video-editor
 - **Loom walkthrough:** https://www.loom.com/share/593f3cd0223d4d3bbbc4d101fb9a7a27
 
@@ -37,22 +37,22 @@ Open [http://localhost:3000](http://localhost:3000). `GROQ_API_KEY` is optional;
 without it, the editor works normally and the AI tools show an unavailable state.
 
 ```bash
-npm test       # 156 tests
+npm test
 npm run build
 ```
 
 ## Architecture
 
-The composition is a serialisable Edit Decision List (EDL): layers, timed elements,
-and their display properties. The key contract is a pure function:
+An Edit Decision List (EDL) stores the composition's layers, timed elements, and
+display properties. The preview and export share a pure timing function.
 
 ```ts
 resolveAt(edl, time): VisibleElement[]
 ```
 
-It returns the elements visible at a given time, in paint order, along with the
-local time a renderer needs. The browser preview calls it during playback. Export
-embeds the EDL and a small vanilla-JavaScript mirror in the generated file.
+`resolveAt` returns the elements visible at a given time in paint order, along
+with each element's local playback time. The generated HTML embeds the EDL and
+the compiled JavaScript for `resolveAt`.
 
 ```mermaid
 flowchart LR
@@ -60,13 +60,14 @@ flowchart LR
   API --> EDL[EDL in Zustand]
   EDL --> R[resolveAt(edl, time)]
   R --> Preview[Editor preview]
-  R --> Timeline[Timeline]
-  EDL --> Export[Standalone HTML export]
+  EDL --> Timeline[Timeline]
+  R --> Export[Standalone HTML export]
+  EDL --> Export
 ```
 
-This keeps the editor small: move, trim, and split are pure EDL transforms, so
-undo/redo is a snapshot stack. A parity test runs the TypeScript and exported
-JavaScript timing implementations against the same composition and timestamps.
+Move, trim, and split produce new EDL snapshots for undo and redo. A parity test
+runs the resolver extracted from the exported HTML against the editor's resolver
+at the same timestamps, including clip boundaries.
 
 ### Timing model
 
@@ -124,12 +125,16 @@ a sparse schema while keeping the persisted composition easy to extend.
 | `PUT` | `/api/editor/:id` | Replace and save a composition; used by autosave |
 | `PATCH` | `/api/editor/:id/element/:elementId` | Update one element |
 | `POST` | `/api/editor/:id/split` | Split an element at a time |
+| `POST` | `/api/editor/import` | Create a composition from HTML |
 | `POST` | `/api/editor/:id/export` | Download standalone HTML |
 
-`PATCH` expresses a small, targeted property update. `PUT` makes autosave
-idempotent. Split is a command that creates a second element, so it is a `POST`.
-Validation is shared between the editor and the server: starts cannot be negative,
-durations cannot be less than 0.5 seconds, and `trimIn` cannot be negative.
+Repeating an unconditional `PUT` leaves the same composition data. Each save
+updates the modification timestamp. A stale autosave precondition can return
+`409`. `PATCH` updates the supplied fields and shallow-merges `props`. Import
+creates a new composition each time. A successful split creates a second element.
+
+The editor and server share checks for nonnegative starts and minimum durations
+of 0.5 seconds. Both also reject negative `trimIn` values.
 
 ## AI assist
 
