@@ -38,10 +38,10 @@ it("replaces the composition with the same data on both PUTs", async () => {
       },
     },
     layer: {
-      deleteMany: () => {
+      deleteMany: vi.fn(() => {
         layers = [];
         elements = [];
-      },
+      }),
       createMany: ({ data }: { data: Omit<Layer, "elements">[] }) => layers.push(...data),
     },
     element: {
@@ -64,6 +64,10 @@ it("replaces the composition with the same data on both PUTs", async () => {
     const response = await PUT(request, context);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(replacement);
+    expect(transaction.layer.deleteMany).toHaveBeenCalledTimes(attempt + 1);
+    expect(transaction.layer.deleteMany).toHaveBeenLastCalledWith({
+      where: { compositionId: replacement.id },
+    });
 
     const saved = await GET(new Request(url), context);
     expect(saved.status).toBe(200);

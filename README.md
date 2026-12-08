@@ -125,13 +125,17 @@ a sparse schema while keeping the persisted composition easy to extend.
 | `PUT` | `/api/editor/:id` | Replace and save a composition; used by autosave |
 | `PATCH` | `/api/editor/:id/element/:elementId` | Update one element |
 | `POST` | `/api/editor/:id/split` | Split an element at a time |
-| `POST` | `/api/editor/import` | Create a composition from HTML |
+| `POST` | `/api/editor/import` | Create a composition from static HTML |
 | `POST` | `/api/editor/:id/export` | Download standalone HTML |
 
 Repeating an unconditional `PUT` leaves the same composition data. Each save
 updates the modification timestamp. A stale autosave precondition can return
-`409`. `PATCH` updates the supplied fields and shallow-merges `props`. Import
-creates a new composition each time. A successful split creates a second element.
+`409`. `PATCH` updates the supplied fields and shallow-merges `props`. A
+successful split creates a second element.
+
+Each import creates a new composition from static HTML elements such as `<img>`,
+`<video>`, and `<p>`. The editor's exports fall outside this format because
+JavaScript creates their elements at runtime.
 
 The editor and server share checks for nonnegative starts and minimum durations
 of 0.5 seconds. Both also reject negative `trimIn` values.

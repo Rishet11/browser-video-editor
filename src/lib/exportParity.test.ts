@@ -81,32 +81,40 @@ describe("exported timing resolver parity with lib/edl.ts", () => {
   const html = renderStandaloneHtml(EDL_FIXTURE);
   const vanillaResolveAt = extractVanillaResolveAt(html);
 
-  // Includes every element's exact start and exact end, plus either side of them.
-  const timestamps = [
-    0, 2.999, 3, 3.001, 4.5, 4.999, 5, 5.001, 8.999, 9, 9.001, 12, 14.999, 15, 15.001,
-    19.999, 20, 25, -1,
+  const timingCases: [time: number, visibleIds: string[]][] = [
+    [-1, []],
+    [-0.001, []],
+    [0, ["bg"]],
+    [0.001, ["bg"]],
+    [2.999, ["bg"]],
+    [3, ["bg", "clip"]],
+    [3.001, ["bg", "clip"]],
+    [4.5, ["bg", "clip"]],
+    [4.999, ["bg", "clip"]],
+    [5, ["bg", "clip", "overlay", "caption"]],
+    [5.001, ["bg", "clip", "overlay", "caption"]],
+    [8.999, ["bg", "clip", "overlay", "caption"]],
+    [9, ["bg", "overlay"]],
+    [9.001, ["bg", "overlay"]],
+    [12, ["bg", "overlay"]],
+    [14.999, ["bg", "overlay"]],
+    [15, ["bg"]],
+    [15.001, ["bg"]],
+    [19.999, ["bg"]],
+    [20, []],
+    [20.001, []],
+    [25, []],
   ];
 
-  it.each(timestamps)("agrees on which elements are visible at t=%s", (t) => {
-    const ts = resolveAt(EDL_FIXTURE, t).map((e) => e.id);
-    const vanilla = vanillaResolveAt(EDL_FIXTURE, t).map((e) => e.id);
-    expect(vanilla).toEqual(ts);
+  it.each(timingCases)("shows the expected elements at t=%s", (t, visibleIds) => {
+    expect(resolveAt(EDL_FIXTURE, t).map((e) => e.id)).toEqual(visibleIds);
+    expect(vanillaResolveAt(EDL_FIXTURE, t).map((e) => e.id)).toEqual(visibleIds);
   });
 
-  it.each(timestamps)("agrees on localTime for every visible element at t=%s", (t) => {
+  it.each(timingCases)("agrees on localTime for every visible element at t=%s", (t) => {
     const ts = resolveAt(EDL_FIXTURE, t).map((e) => [e.id, e.localTime]);
     const vanilla = vanillaResolveAt(EDL_FIXTURE, t).map((e) => [e.id, e.localTime]);
     expect(vanilla).toEqual(ts);
-  });
-
-  it("agrees at the left boundary, which must be inclusive", () => {
-    expect(vanillaResolveAt(EDL_FIXTURE, 3).map((e) => e.id)).toContain("clip");
-    expect(resolveAt(EDL_FIXTURE, 3).map((e) => e.id)).toContain("clip");
-  });
-
-  it("agrees at the right boundary, which must be exclusive", () => {
-    expect(vanillaResolveAt(EDL_FIXTURE, 9).map((e) => e.id)).not.toContain("clip");
-    expect(resolveAt(EDL_FIXTURE, 9).map((e) => e.id)).not.toContain("clip");
   });
 
   it("agrees that video localTime carries trimIn and text localTime does not", () => {
