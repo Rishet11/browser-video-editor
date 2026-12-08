@@ -1,8 +1,6 @@
-// EDL — Edit Decision List. The composition as serialisable JSON.
-// Canvas, timeline, preview and the exported HTML all read it through
-// resolveAt, so they can't drift apart.
+// EDL (Edit Decision List). The composition as serialisable JSON.
 //
-// FROZEN CONTRACT: the canvas, timeline, REST layer and export mirror depend
+// FROZEN CONTRACT: the canvas, timeline, REST layer and export depend
 // on these names and argument orders. Don't rename; type-specific additions
 // go in `props`, which stays open on purpose.
 
@@ -56,9 +54,9 @@ function roundMs(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
-// The one function preview, canvas and export all call.
 // Visible iff start <= t < start + duration. Sorted by layer index ascending
 // so the top layer paints last. Pure: no DOM, no clock, no mutation.
+// Keep this function self-contained. The HTML exporter embeds its JavaScript source.
 export function resolveAt(edl: EDL, t: number): VisibleElement[] {
   const layersByIndex = [...edl.layers].sort((a, b) => a.index - b.index);
   const result: VisibleElement[] = [];

@@ -1,4 +1,4 @@
-import type { EDL } from "./edl";
+import { resolveAt, type EDL } from "./edl";
 
 // Serialize a value for an inline <script> tag. JSON.stringify can emit
 // `</script`, which would close the tag early — a real injection vector since
@@ -12,10 +12,7 @@ export function serializeForScript(value: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-// Renders a standalone HTML document that plays the EDL with no bundler or
-// server. The vanilla-JS block mirrors resolveAt (lib/edl.ts) and the sync
-// rules (lib/videoSync.ts) exactly, so the exported file and the live preview
-// are the same renderer.
+// The standalone player uses the same timing resolver as the editor preview.
 export function renderStandaloneHtml(edl: EDL): string {
   const edlJson = serializeForScript(edl);
   const title = escapeHtml(edl.name || "Composition");
@@ -67,30 +64,12 @@ export function renderStandaloneHtml(edl: EDL): string {
 <button id="play-btn">Play</button>
 <script>
 const EDL = ${edlJson};
+const resolveAt = (${Function.prototype.toString.call(resolveAt)});
 </script>
 <script>
-// mirrors src/lib/edl.ts resolveAt + src/lib/videoSync.ts — keep in sync
 (function () {
+  // Keep the seek tolerance in sync with src/lib/videoSync.ts.
   var SEEK_TOLERANCE = 0.15;
-
-  function resolveAt(edl, t) {
-    var layersByIndex = edl.layers.slice().sort(function (a, b) { return a.index - b.index; });
-    var result = [];
-    for (var i = 0; i < layersByIndex.length; i++) {
-      var layer = layersByIndex[i];
-      for (var j = 0; j < layer.elements.length; j++) {
-        var el = layer.elements[j];
-        if (el.start <= t && t < el.start + el.duration) {
-          var localTime = el.type === "video" ? el.trimIn + (t - el.start) : t - el.start;
-          var copy = {};
-          for (var k in el) { if (Object.prototype.hasOwnProperty.call(el, k)) copy[k] = el[k]; }
-          copy.localTime = localTime;
-          result.push(copy);
-        }
-      }
-    }
-    return result;
-  }
 
   function needsSeek(currentTime, target) {
     return Math.abs(currentTime - target) > SEEK_TOLERANCE;

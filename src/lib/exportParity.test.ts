@@ -1,17 +1,5 @@
-/**
- * The test that keeps the central architectural claim honest.
- *
- * The exported HTML carries a hand-written vanilla-JS copy of `resolveAt`, because
- * the exported file has no bundler and no imports. A copy is a liability: it can
- * silently drift from the TypeScript original, and if it does, the claim that
- * "preview and export cannot drift" becomes false while everything still compiles
- * and every other test still passes.
- *
- * So this extracts the vanilla implementation out of the generated document,
- * evaluates it, and runs it head-to-head against the real `resolveAt` over the same
- * EDL at the same timestamps — including the exact window boundaries, which is
- * where an off-by-one in a reimplementation would actually show up.
- */
+// Evaluate the embedded resolver without the editor's module scope. It must
+// work as standalone JavaScript and agree with the editor at clip boundaries.
 import { describe, expect, it } from "vitest";
 import { resolveAt, type EDL } from "./edl";
 import { renderStandaloneHtml } from "./exportHtml";
@@ -83,62 +71,50 @@ const EDL_FIXTURE: EDL = {
   ],
 };
 
-/** Pull the vanilla `resolveAt` out of the generated document and make it callable. */
-function extractVanillaResolveAt(html: string): (edl: EDL, t: number) => Array<Record<string, unknown>> {
-  const start = html.indexOf("function resolveAt(edl, t) {");
-  expect(start, "vanilla resolveAt not found in the exported document").toBeGreaterThan(-1);
-
-  // Walk braces to find the end of the function, rather than regex-matching it.
-  const bodyStart = html.indexOf("{", start);
-  let depth = 0;
-  let end = -1;
-  for (let i = bodyStart; i < html.length; i++) {
-    if (html[i] === "{") depth++;
-    else if (html[i] === "}") {
-      depth--;
-      if (depth === 0) {
-        end = i + 1;
-        break;
-      }
-    }
-  }
-  expect(end, "could not find the end of the vanilla resolveAt").toBeGreaterThan(-1);
-
-  const source = html.slice(start, end);
-  const factory = new Function(`${source}; return resolveAt;`);
-  return factory() as (edl: EDL, t: number) => Array<Record<string, unknown>>;
+function extractVanillaResolveAt(html: string): typeof resolveAt {
+  const match = html.match(/\n(const resolveAt = [\s\S]*?);\n<\/script>/);
+  if (!match) throw new Error("Missing timing resolver in exported HTML");
+  return new Function(`${match[1]}; return resolveAt;`)() as typeof resolveAt;
 }
 
-describe("export mirror parity with lib/edl.ts", () => {
+describe("exported timing resolver parity with lib/edl.ts", () => {
   const html = renderStandaloneHtml(EDL_FIXTURE);
   const vanillaResolveAt = extractVanillaResolveAt(html);
 
-  // Includes every element's exact start and exact end, plus either side of them.
-  const timestamps = [
-    0, 2.999, 3, 3.001, 4.5, 4.999, 5, 5.001, 8.999, 9, 9.001, 12, 14.999, 15, 15.001,
-    19.999, 20, 25, -1,
+  const timingCases: [time: number, visibleIds: string[]][] = [
+    [-1, []],
+    [-0.001, []],
+    [0, ["bg"]],
+    [0.001, ["bg"]],
+    [2.999, ["bg"]],
+    [3, ["bg", "clip"]],
+    [3.001, ["bg", "clip"]],
+    [4.5, ["bg", "clip"]],
+    [4.999, ["bg", "clip"]],
+    [5, ["bg", "clip", "overlay", "caption"]],
+    [5.001, ["bg", "clip", "overlay", "caption"]],
+    [8.999, ["bg", "clip", "overlay", "caption"]],
+    [9, ["bg", "overlay"]],
+    [9.001, ["bg", "overlay"]],
+    [12, ["bg", "overlay"]],
+    [14.999, ["bg", "overlay"]],
+    [15, ["bg"]],
+    [15.001, ["bg"]],
+    [19.999, ["bg"]],
+    [20, []],
+    [20.001, []],
+    [25, []],
   ];
 
-  it.each(timestamps)("agrees on which elements are visible at t=%s", (t) => {
-    const ts = resolveAt(EDL_FIXTURE, t).map((e) => e.id);
-    const vanilla = vanillaResolveAt(EDL_FIXTURE, t).map((e) => e.id as string);
-    expect(vanilla).toEqual(ts);
+  it.each(timingCases)("shows the expected elements at t=%s", (t, visibleIds) => {
+    expect(resolveAt(EDL_FIXTURE, t).map((e) => e.id)).toEqual(visibleIds);
+    expect(vanillaResolveAt(EDL_FIXTURE, t).map((e) => e.id)).toEqual(visibleIds);
   });
 
-  it.each(timestamps)("agrees on localTime for every visible element at t=%s", (t) => {
+  it.each(timingCases)("agrees on localTime for every visible element at t=%s", (t) => {
     const ts = resolveAt(EDL_FIXTURE, t).map((e) => [e.id, e.localTime]);
     const vanilla = vanillaResolveAt(EDL_FIXTURE, t).map((e) => [e.id, e.localTime]);
     expect(vanilla).toEqual(ts);
-  });
-
-  it("agrees at the left boundary, which must be inclusive", () => {
-    expect(vanillaResolveAt(EDL_FIXTURE, 3).map((e) => e.id)).toContain("clip");
-    expect(resolveAt(EDL_FIXTURE, 3).map((e) => e.id)).toContain("clip");
-  });
-
-  it("agrees at the right boundary, which must be exclusive", () => {
-    expect(vanillaResolveAt(EDL_FIXTURE, 9).map((e) => e.id)).not.toContain("clip");
-    expect(resolveAt(EDL_FIXTURE, 9).map((e) => e.id)).not.toContain("clip");
   });
 
   it("agrees that video localTime carries trimIn and text localTime does not", () => {
@@ -153,7 +129,7 @@ describe("export mirror parity with lib/edl.ts", () => {
   });
 
   it("agrees on paint order across layers declared out of index order", () => {
-    // Layers are declared index 2, 0, 1; both implementations must sort ascending.
+    // The fixture declares the layers out of order.
     const ts = resolveAt(EDL_FIXTURE, 6).map((e) => e.id);
     const vanilla = vanillaResolveAt(EDL_FIXTURE, 6).map((e) => e.id);
     expect(ts).toEqual(["bg", "clip", "overlay", "caption"]);

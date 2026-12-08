@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderStandaloneHtml, serializeForScript } from "./exportHtml";
-import type { EDL } from "./edl";
+import { resolveAt, type EDL } from "./edl";
 
 const baseEdl: EDL = {
   id: "comp-1",
@@ -48,10 +48,8 @@ describe("renderStandaloneHtml", () => {
     expect(html).toContain('id="stage"');
   });
 
-  it("contains the mirror comment verbatim", () => {
-    expect(html).toContain(
-      "// mirrors src/lib/edl.ts resolveAt + src/lib/videoSync.ts — keep in sync",
-    );
+  it("embeds the shared timing resolver", () => {
+    expect(html).toContain(`const resolveAt = (${Function.prototype.toString.call(resolveAt)});`);
   });
 
   it("embeds an EDL that round-trips via JSON.parse", () => {
